@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Node ${{ matrix.node-version }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: ["20"]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+
+      - name: Syntax check engine scripts
+        run: |
+          for f in server.js find.js styles.js; do
+            node --check "$f"
+          done
+
+      - name: Install runtime dependency
+        # 只依赖 ws（可选，给手机端实时推送用）。忽略 lock 里写死的镜像源，
+        # 用默认 registry 装，保证 GitHub Actions 上可复现。
+        run: npm install --no-package-lock --no-save --no-audit --no-fund ws@8.22.1
+
+      - name: Run smoke tests
+        # 真起一次引擎进程，轮询 /api/health 确认可用。
+        run: node --test test/smoke.test.js
