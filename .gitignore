@@ -1,0 +1,23 @@
+# 运行时数据：口令、cookies、素材、成片（绝不进版本库）
+data/
+voice/
+uploads/
+frames/
+out/
+下载/
+
+# 诊断产物与备份
+rms_*.txt
+*.bak*
+_*.py
+_*.cjs
+_*.bat
+*.log
+
+# 依赖
+node_modules/
+
+# 系统 / 编辑器
+.DS_Store
+Thumbs.db
+.workbuddy/

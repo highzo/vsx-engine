@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>视频剪影解说 · 引擎</title>
+<style>
+  :root{--paper:#f4f2ec;--panel:#fffefb;--line:#e6e0d4;--ink:#22201c;--ink2:#4a463f;--muted:#7a746a;--faint:#a49d90;--accent:#14615c;--soft:#e6f0ee;--warn:#9a6a12;--wsoft:#fbf1dc}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.6 "PingFang SC","Microsoft YaHei","Segoe UI",system-ui,sans-serif}
+  .wrap{max-width:640px;margin:0 auto;padding:28px 16px 60px}
+  h1{font-size:19px;margin:0 0 4px;font-weight:650}
+  .sub{color:var(--muted);font-size:12.5px;margin:0 0 18px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+  .card h2{font-size:15px;margin:0 0 10px;font-weight:620}
+  .kv{display:flex;gap:8px;font-size:13px;line-height:1.9}
+  .kv .k{color:var(--muted);width:86px;flex:none}
+  .kv .v{word-break:break-all}
+  .mono{font-family:"Cascadia Mono",Consolas,monospace}
+  .big{font-size:26px;letter-spacing:3px;color:var(--accent);font-weight:700}
+  .hint{font-size:11.5px;color:var(--faint);line-height:1.65;margin-top:8px}
+  .badge{display:inline-block;font-size:11.5px;color:var(--accent);background:var(--soft);border:1px solid #cfe3e0;border-radius:999px;padding:2px 9px}
+  .warn{background:var(--wsoft);border:1px solid #efdcb4;color:#7d560f;border-radius:10px;padding:10px 12px;font-size:12.5px;margin-bottom:12px}
+  a{color:var(--accent)}
+  ul{margin:8px 0 0;padding-left:18px;font-size:12.5px;color:var(--ink2);line-height:1.9}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>视频剪影解说 · 引擎已启动</h1>
+  <p class="sub">写词、配音、烧字幕合成都在这个引擎里做。下面这页只是状态面板，完整界面用桌面版或手机端。</p>
+
+  <div class="card">
+    <h2>怎么用</h2>
+    <ul>
+      <li><b>Windows</b>：双击桌面版 exe（会自动把引擎拉起来，不用开这个窗口）</li>
+      <li><b>手机</b>：装 App，在「设置」里填下面这个地址和口令</li>
+      <li><b>浏览器</b>：在 App 工程里跑 <span class="mono">npm run dev:h5</span>，界面和桌面版一样</li>
+    </ul>
+  </div>
+
+  <div id="lanBox"></div>
+
+  <div class="card">
+    <h2>本机信息</h2>
+    <div id="info" class="kv"><span class="k">读取中</span></div>
+    <div class="hint" id="ff"></div>
+  </div>
+
+  <div class="card">
+    <h2>素材与成片</h2>
+    <div class="kv"><span class="k">上传的视频</span><span class="v"><a href="#" id="lUp">打开目录</a> <span class="mono" id="pUp"></span></span></div>
+    <div class="kv"><span class="k">合成成片</span><span class="v"><a href="#" id="lOut">浏览成片</a> <span class="mono" id="pOut"></span></span></div>
+    <div class="hint">成片也可以直接在这里按地址打开，例如 <span class="mono">/out/xxx_成片.mp4</span>。</div>
+  </div>
+
+  <div class="card">
+    <h2>最近成片</h2>
+    <div id="outList" class="kv"><span class="k">没有</span><span class="v">还没有合成过成片</span></div>
+  </div>
+</div>
+
+<script>
+  function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
+  function kv(k, v, mono) {
+    var row = el('div', 'kv');
+    row.appendChild(el('span', 'k', k));
+    var val = el('span', 'v' + (mono ? ' mono' : ''), v);
+    row.appendChild(val);
+    return row;
+  }
+
+  fetch('/api/app/info').then(function (r) { return r.json(); }).then(function (d) {
+    // 局域网信息：手机要填的就是这个
+    var box = document.getElementById('lanBox');
+    var card = el('div', 'card');
+    card.appendChild(el('h2', null, '手机连接'));
+    if (!d.lan) {
+      var w = el('div', 'warn', '引擎现在只监听本机，手机连不上。要手机能用，双击项目里的 run-lan.bat 重开一次引擎。');
+      card.appendChild(w);
+      card.appendChild(kv('本机地址', 'http://127.0.0.1:' + d.port, true));
+    } else if (!d.addresses || !d.addresses.length) {
+      card.appendChild(el('div', 'warn', '局域网模式开着，但这台机器没有局域网地址 —— 检查一下是不是没连 WiFi。'));
+    } else {
+      d.addresses.forEach(function (a) {
+        card.appendChild(kv('地址', a + ':' + d.port, true));
+      });
+      var t = el('div', 'kv');
+      t.appendChild(el('span', 'k', '口令'));
+      var tok = el('span', 'v big mono', d.token);
+      t.appendChild(tok);
+      card.appendChild(t);
+      card.appendChild(el('div', 'hint', '手机 App → 设置 → 填上面这个地址和 6 位口令。同一个 WiFi 才行。别把这个端口映射到公网。'));
+    }
+    box.appendChild(card);
+
+    var info = document.getElementById('info');
+    info.innerHTML = '';
+    info.appendChild(kv('版本', d.version + ' · ' + String(d.platform).toUpperCase() + ' ' + (d.arch || '')));
+    info.appendChild(kv('端口', String(d.port), true));
+    info.appendChild(kv('引擎目录', d.root, true));
+    document.getElementById('pUp').textContent = d.root + '\\uploads';
+    document.getElementById('pOut').textContent = d.root + '\\out';
+    document.getElementById('ff').textContent = d.ffmpeg && d.ffmpeg.ok
+      ? 'ffmpeg 已就绪：' + d.ffmpeg.ffmpeg
+      : 'ffmpeg 没找到 —— 合成成片会用不了。装一个 ffmpeg 或者把路径填进 data\\settings.json 的 ffmpeg 字段。';
+    document.getElementById('lOut').href = '/out/';
+    document.getElementById('lUp').onclick = function (e) { e.preventDefault(); alert('目录：' + d.root + '\\uploads'); };
+  }).catch(function (e) {
+    document.getElementById('info').innerHTML = '<span class="k">读不到</span><span class="v">' + String(e) + '</span>';
+  });
+</script>
+</body>
+</html>

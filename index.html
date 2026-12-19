@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>视频解说脚本生成器</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  :root{
+    --bg:#0f1115; --panel:#171a21; --panel2:#1e222b; --line:#2a2f3a;
+    --txt:#e8eaf0; --dim:#98a0b0; --accent:#5b8cff; --accent2:#3f6fe0;
+    --warn:#f0a13a; --ok:#3ecf8e;
+  }
+  html,body{height:100%;}
+  body{
+    margin:0; background:var(--bg); color:var(--txt);
+    font-family:-apple-system,"Segoe UI","Microsoft YaHei",system-ui,sans-serif;
+    font-size:14px; line-height:1.65; -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:1180px; margin:0 auto; padding:28px 22px 60px;}
+  header{margin-bottom:22px;}
+  h1{font-size:22px; margin:0 0 6px; letter-spacing:.5px;}
+  h1 .dot{color:var(--accent);}
+  .sub{color:var(--dim); font-size:13px; margin:0;}
+
+  .layout{display:grid; grid-template-columns:340px 1fr; gap:18px; align-items:start;}
+  @media (max-width:860px){ .layout{grid-template-columns:1fr;} }
+
+  .card{background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px;}
+  .card + .card{margin-top:14px;}
+
+  label{display:block; font-size:12px; color:var(--dim); margin-bottom:6px; letter-spacing:.3px;}
+  input[type=text], input[type=number], select, textarea{
+    width:100%; background:var(--panel2); border:1px solid var(--line); color:var(--txt);
+    border-radius:7px; padding:9px 11px; font-size:13px; font-family:inherit; outline:none;
+    transition:border-color .15s;
+  }
+  input:focus, select:focus, textarea:focus{ border-color:var(--accent); }
+  textarea{resize:vertical; min-height:70px;}
+  .field + .field{margin-top:13px;}
+  .row2{display:grid; grid-template-columns:1fr 1fr; gap:10px;}
+
+  .seg{display:flex; gap:6px; background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:4px;}
+  .seg button{
+    flex:1; background:transparent; border:0; color:var(--dim); padding:8px 4px; border-radius:6px;
+    font-size:13px; cursor:pointer; font-family:inherit; transition:.15s;
+  }
+  .seg button:hover{color:var(--txt);}
+  .seg button.on{background:var(--accent); color:#fff; font-weight:600;}
+
+  .btn{
+    width:100%; border:0; border-radius:8px; padding:11px 14px; font-size:14px; font-weight:600;
+    cursor:pointer; font-family:inherit; transition:.15s;
+  }
+  .btn.primary{background:var(--accent); color:#fff;}
+  .btn.primary:hover{background:var(--accent2);}
+  .btn.primary:disabled{background:#333a48; color:#6b7385; cursor:not-allowed;}
+  .btn.ghost{background:transparent; border:1px solid var(--line); color:var(--txt);}
+  .btn.ghost:hover{border-color:var(--accent); color:var(--accent);}
+  .btnrow{display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px;}
+
+  .hint{font-size:11px; color:#6b7385; margin-top:8px; line-height:1.5;}
+
+  /* 输出区 */
+  .out-head{display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:12px;}
+  .out-title{font-size:15px; font-weight:600; margin:0;}
+  .meta{font-size:12px; color:var(--dim);}
+  .meta b{color:var(--accent); font-weight:600;}
+
+  .empty{
+    border:1px dashed var(--line); border-radius:10px; padding:52px 20px; text-align:center;
+    color:#5c6473; font-size:13px;
+  }
+
+  .scene{
+    border:1px solid var(--line); border-radius:9px; padding:13px 15px; margin-bottom:10px;
+    background:var(--panel2); transition:border-color .15s;
+  }
+  .scene:hover{border-color:#3a4356;}
+  .scene-hd{display:flex; align-items:baseline; gap:9px; margin-bottom:7px; flex-wrap:wrap;}
+  .time{
+    font-family:ui-monospace,Consolas,monospace; font-size:11px; color:#0f1115; background:var(--accent);
+    padding:1px 7px; border-radius:4px; font-weight:700; letter-spacing:.5px;
+  }
+  .scene-name{font-size:13px; font-weight:600; color:#cfd6e4;}
+  .tag{font-size:10px; color:var(--dim); border:1px solid var(--line); padding:0 6px; border-radius:10px;}
+  .lines{margin:0; padding:0; list-style:none;}
+  .lines li{position:relative; padding-left:15px; margin:4px 0; color:#d3d9e6; font-size:13.5px;}
+  .lines li::before{content:''; position:absolute; left:2px; top:9px; width:4px; height:4px; border-radius:50%; background:#4a5468;}
+  .cue{margin-top:9px; padding-top:8px; border-top:1px dashed var(--line); font-size:12px; color:#7d8598;}
+  .cue b{color:var(--warn); font-weight:600;}
+
+  .toast{
+    position:fixed; left:50%; bottom:26px; transform:translateX(-50%) translateY(14px);
+    background:var(--ok); color:#062417; padding:9px 20px; border-radius:20px; font-size:13px;
+    font-weight:600; opacity:0; pointer-events:none; transition:.25s; z-index:99;
+  }
+  .toast.show{opacity:1; transform:translateX(-50%) translateY(0);}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>视频解说脚本生成器<span class="dot">.</span></h1>
+    <p class="sub">填标题和时长，选个风格，直接出分段时间轴脚本 —— 全本地运行，不联网</p>
+  </header>
+
+  <div class="layout">
+    <!-- 左侧输入 -->
+    <div>
+      <div class="card">
+        <div class="field">
+          <label for="title">视频标题</label>
+          <input type="text" id="title" placeholder="例：我花 300 块在古代当了一天穷书生" value="">
+        </div>
+        <div class="row2 field">
+          <div>
+            <label for="minute">时长（分钟）</label>
+            <input type="number" id="minute" value="3" min="0" max="60" step="1">
+          </div>
+          <div>
+            <label for="second">秒</label>
+            <input type="number" id="second" value="0" min="0" max="59" step="5">
+          </div>
+        </div>
+        <div class="field">
+          <label>解说风格</label>
+          <div class="seg" id="styleSeg">
+            <button type="button" data-style="suspense" class="on">悬念</button>
+            <button type="button" data-style="roast">吐槽</button>
+            <button type="button" data-style="science">科普</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="point">核心看点（可选，用逗号分隔）</label>
+          <textarea id="point" placeholder="例：成本对比，翻车现场，冷知识"></textarea>
+        </div>
+        <div class="field">
+          <button class="btn primary" id="genBtn">生成脚本</button>
+          <div class="hint">段数按视频时长自动规划，通常 4–12 段；每段给出时间轴、口播内容、画面提示。</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 右侧输出 -->
+    <div class="card">
+      <div class="out-head">
+        <h2 class="out-title" id="outTitle">脚本预览</h2>
+        <div class="meta" id="outMeta"></div>
+      </div>
+      <div id="outBody">
+        <div class="empty">左边填好标题和时长，点「生成脚本」<br>这里会出现带时间轴的完整分段脚本</div>
+      </div>
+      <div class="btnrow" id="actions" style="display:none">
+        <button class="btn ghost" id="copyBtn">复制全文</button>
+        <button class="btn primary" id="exportBtn">导出 TXT</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast">已导出</div>
+
+<script>
+/* ---------- 工具 ---------- */
+function fmt(sec){
+  sec = Math.max(0, Math.round(sec));
+  var m = Math.floor(sec/60), s = sec%60;
+  return (m<10?'0':'')+m+':'+(s<10?'0':'')+s;
+}
+function pick(arr, i){ return arr[i % arr.length]; }
+function esc(s){ return String(s).replace(/[&<>]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c]; }); }
+
+/* ---------- 文案池：按风格 × 段落角色 ---------- */
+var POOL = {
+  suspense: {
+    label: '悬念',
+    hook: [
+      '先别急着划走，接下来这件事，会颠覆你对「{T}」的全部印象。',
+      '如果告诉你，{T}背后藏着一个至今没人说清的秘密，你信吗？',
+      '这段画面只出现了 3 秒，但它解释了一切。' 
+    ],
+    build: [
+      '一切都要从那个不起眼的细节说起。',
+      '表面上，事情进展得很顺利，直到有人注意到不对劲。',
+      '线索一条条浮出水面，但每一条都把答案推向更远的地方。',
+      '这时候出现了一个关键人物，他的一句话让整件事变了味。'
+    ],
+    push: [
+      '注意这里——这个动作看起来多余，其实是整件事的转折点。',
+      '正常来说，到这一步就该结束了，可它偏偏没有。',
+      '画面里这一点被很多人忽略了，恰恰是它改变了结局。',
+      '问题就出在这儿：所有人都在看 A，没人看 B。'
+    ],
+    peak: [
+      '真正的答案在这一刻才浮出水面。',
+      '而接下来发生的，才是整件事最不该被忽略的部分。',
+      '到这里你会发现，前面所有的铺垫都不是偶然。'
+    ],
+    end: [
+      '所以问题来了：如果换成是你，你会怎么选？评论区告诉我。',
+      '这个谜，到现在也没完全解开。你怎么看？',
+      '下一期，我们把最后一块拼图补上。关注一下，别错过。'
+    ]
+  },
+  roast: {
+    label: '吐槽',
+    hook: [
+      '今天咱们来聊聊「{T}」，先说结论：离谱，但离谱得很有道理。',
+      '看到「{T}」这几个字的时候，我就知道今天有活干了。',
+      '本来我以为「{T}」是个正经事，结果打开一看，我高估它了。'
+    ],
+    build: [
+      '很好，开局就给我整不会了。',
+      '这一步操作，正常人想不到，不正常的人也想不太到。',
+      '我试图理解它的逻辑，然后我放弃了。',
+      '你看这个细节啊，它明明可以做好，但它偏不。'
+    ],
+    push: [
+      '我以为这就够离谱了，事实证明我还是太年轻。',
+      '这里本来能省一半成本，它选择多花一倍，就问你服不服。',
+      '弹幕已经吵起来了，我站中间，我看戏。',
+      '这操作要是放在别的行业，早就被骂上热搜了。'
+    ],
+    peak: [
+      '结果呢？结果就是现在这个结果，你自己看吧。',
+      '到这我算是明白了，它不是在解决问题，它是在制造话题。',
+      '全场最贵的一步，干了最没用的一件事，绝了。'
+    ],
+    end: [
+      '行吧，今天这期就到这儿，你们觉得它离谱还是我离谱？评论区见。',
+      '看到这儿的都是勇士，点个赞，下期继续给你们排雷。',
+      '总之四个字：下次别这样。关注我，看完再吐槽。'
+    ]
+  },
+  science: {
+    label: '科普',
+    hook: [
+      '「{T}」这件事，表面看是常识，其实背后有一整套机制在运转。',
+      '关于「{T}」，大部分人知道结论，但不知道它为什么成立。',
+      '先抛一个问题：如果「{T}」里的某个条件被改掉，会发生什么？'
+    ],
+    build: [
+      '我们先把它拆成三个部分来看，第一部分是起因。',
+      '这里涉及一个很基础的原理，理解了它，后面就都通了。',
+      '数据上能看得很清楚：变化发生在同一时间窗口内。',
+      '把这几个变量摆在一起，规律就出来了。'
+    ],
+    push: [
+      '关键在这儿：不是单一因素起作用，而是几个条件同时满足。',
+      '这一点经常被误读，实际上顺序反了，结果就完全不同。',
+      '如果在同样的条件下重复一次，得到的仍然是同样的结果。',
+      '这里的成本差异主要来自两处，我们逐条算一下。'
+    ],
+    peak: [
+      '所以最终结论可以这样表述：机制成立，前提是不能缺条件。',
+      '把前面的推导连起来，就得到了我们现在看到的这个现象。',
+      '换句话说，它不是偶然，而是必然。'
+    ],
+    end: [
+      '以上就是这套机制的全貌，有不同理解欢迎在评论区讨论。',
+      '如果这期让你多懂了一点，点个关注，我们下期接着拆。',
+      '留个小问题给你：把前提改一个，结论还成立吗？'
+    ]
+  }
+};
+
+/* 画面提示池 */
+var CUES = [
+  '开场 3 秒内出画，字幕居中，节奏收紧',
+  '插入原始素材，关键帧局部放大',
+  '此处可上对比图 / 数据条，配打字机字幕',
+  '切空镜过渡，音乐降一档',
+  '加箭头标注，红圈圈出关键细节',
+  '节奏加快，连续快切 2–3 个镜头',
+  '画面压暗，留白 1 秒再起',
+  '结尾固定镜头，字幕引导关注'
+];
+
+/* ---------- 分段规划 ---------- */
+function planScenes(totalSec){
+  // 段数：30 秒以内 4 段，之后每 40 秒加一段，上限 12
+  var n = 4;
+  if (totalSec <= 30) n = 4;
+  else n = Math.min(12, 4 + Math.round((totalSec - 30) / 40));
+  n = Math.max(4, n);
+
+  // 每段权重：开场重、中间匀、结尾稍重
+  var w = [];
+  for (var i = 0; i < n; i++){
+    if (i === 0) w.push(1.15);
+    else if (i === n - 1) w.push(1.1);
+    else if (i === Math.floor(n * 0.68)) w.push(1.25); // 高潮
+    else w.push(1);
+  }
+  var sum = w.reduce(function(a,b){return a+b;},0);
+
+  var scenes = [], acc = 0;
+  for (var j = 0; j < n; j++){
+    var dur = totalSec * w[j] / sum;
+    var start = acc, end = (j === n - 1) ? totalSec : acc + dur;
+    scenes.push({ idx: j, start: start, end: end, dur: end - start });
+    acc = end;
+  }
+  return scenes;
+}
+
+function roleOf(idx, n){
+  if (idx === 0) return 'hook';
+  if (idx === n - 1) return 'end';
+  if (idx === Math.floor(n * 0.68)) return 'peak';
+  if (idx < Math.floor(n * 0.45)) return 'build';
+  return 'push';
+}
+
+function nameOf(role, idx, n){
+  var map = {
+    hook: '开场钩子', build: '铺垫 ' + Math.max(1, idx), push: '推进 ' + Math.max(1, idx),
+    peak: '高潮反转', end: '结尾收束'
+  };
+  return map[role] || ('第 ' + (idx+1) + ' 段');
+}
+
+function fill(tpl, title){
+  return tpl.replace(/\{T\}/g, title || '这个视频');
+}
+
+/* ---------- 生成 ---------- */
+var state = { style: 'suspense', scenes: [], title: '', total: 0 };
+
+function generate(){
+  var title = document.getElementById('title').value.trim();
+  var m = parseInt(document.getElementById('minute').value, 10);
+  var s = parseInt(document.getElementById('second').value, 10);
+  if (isNaN(m)) m = 0; if (isNaN(s)) s = 0;
+  m = Math.min(60, Math.max(0, m));
+  s = Math.min(59, Math.max(0, s));
+  var total = m * 60 + s;
+
+  var err = '';
+  if (!title) err = '先填个视频标题吧';
+  else if (total < 10) err = '时长太短了，至少 10 秒';
+  if (err){ toast(err, true); return; }
+
+  var pool = POOL[state.style];
+  var points = document.getElementById('point').value.split(/[,，、\n]/).map(function(x){return x.trim();}).filter(Boolean);
+  var scenes = planScenes(total);
+  var n = scenes.length;
+  var used = 0;
+
+  var data = scenes.map(function(sc, i){
+    var role = roleOf(i, n);
+    var bank = pool[role];
+    var lines = [];
+
+    // 每段 2–3 句，按段落时长决定
+    var count = sc.dur >= 45 ? 3 : (sc.dur >= 22 ? 2 : 2);
+    lines.push(fill(bank[i % bank.length], title));
+    if (count > 1){
+      var bank2 = pool.push;
+      lines.push(fill(bank2[(i + 1) % bank2.length], title));
+    }
+    if (count > 2 && points.length){
+      lines.push('这一段的重点是：' + points[used % points.length] + '。');
+      used++;
+    } else if (count > 2){
+      lines.push('这里留一个 1 秒的停顿，让观众自己反应过来。');
+    }
+    // 看点分配到中段
+    if (points.length && count <= 2 && i > 0 && i < n - 1 && used < points.length){
+      lines.push('顺带提一嘴：' + points[used % points.length] + '。');
+      used++;
+    }
+
+    return {
+      start: fmt(sc.start), end: fmt(sc.end), dur: Math.round(sc.dur),
+      name: nameOf(role, i, n), role: role, lines: lines,
+      cue: pick(CUES, i)
+    };
+  });
+
+  state.scenes = data; state.title = title; state.total = total;
+  render();
+}
+
+function render(){
+  var body = document.getElementById('outBody');
+  var html = '';
+  state.scenes.forEach(function(s){
+    html += '<div class="scene">';
+    html += '<div class="scene-hd"><span class="time">' + s.start + ' - ' + s.end + '</span>';
+    html += '<span class="scene-name">' + esc(s.name) + '</span>';
+    html += '<span class="tag">' + s.dur + 's</span></div>';
+    html += '<ul class="lines">';
+    s.lines.forEach(function(l){ html += '<li>' + esc(l) + '</li>'; });
+    html += '</ul>';
+    html += '<div class="cue"><b>画面</b> ' + esc(s.cue) + '</div>';
+    html += '</div>';
+  });
+  body.innerHTML = html;
+  document.getElementById('outTitle').textContent = state.title || '脚本预览';
+  document.getElementById('outMeta').innerHTML =
+    POOL[state.style].label + ' · ' + state.scenes.length + ' 段 · 总时长 <b>' + fmt(state.total) + '</b>';
+  document.getElementById('actions').style.display = 'grid';
+}
+
+/* ---------- 导出 ---------- */
+function toText(){
+  var lines = [];
+  lines.push('视频解说脚本');
+  lines.push('标题：' + state.title);
+  lines.push('风格：' + POOL[state.style].label);
+  lines.push('总时长：' + fmt(state.total) + '（' + state.scenes.length + ' 段）');
+  lines.push('生成时间：' + new Date().toLocaleString('zh-CN'));
+  lines.push('');
+  lines.push('———————————————');
+  state.scenes.forEach(function(s, i){
+    lines.push('');
+    lines.push('【第 ' + (i+1) + ' 段】' + s.name + '  ' + s.start + ' - ' + s.end + '（' + s.dur + 's）');
+    s.lines.forEach(function(l){ lines.push('  ' + l); });
+    lines.push('  画面：' + s.cue);
+  });
+  lines.push('');
+  lines.push('———————————————');
+  lines.push('由「视频解说脚本生成器」本地生成');
+  return lines.join('\r\n');
+}
+
+function exportTxt(){
+  if (!state.scenes.length) return;
+  var text = toText();
+  // 加 BOM，Windows 记事本打开不乱码
+  var blob = new Blob(['\ufeff' + text], {type: 'text/plain;charset=utf-8'});
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  var safe = (state.title || '脚本').replace(/[\\/:*?"<>|]/g, '_').slice(0, 40);
+  a.href = url;
+  a.download = safe + '_解说脚本.txt';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(function(){ URL.revokeObjectURL(url); }, 1500);
+  toast('已导出 TXT');
+}
+
+function copyAll(){
+  if (!state.scenes.length) return;
+  var text = toText();
+  if (navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(function(){ toast('已复制全文'); }, function(){ fallbackCopy(text); });
+  } else fallbackCopy(text);
+}
+function fallbackCopy(text){
+  var ta = document.createElement('textarea');
+  ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); toast('已复制全文'); }
+  catch(e){ toast('复制失败，请用导出', true); }
+  document.body.removeChild(ta);
+}
+
+var toastTimer = null;
+function toast(msg, isErr){
+  var el = document.getElementById('toast');
+  el.textContent = msg;
+  el.style.background = isErr ? '#f0703a' : '#3ecf8e';
+  el.style.color = isErr ? '#2a0f04' : '#062417';
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ el.classList.remove('show'); }, 1800);
+}
+
+/* ---------- 事件绑定 ---------- */
+(function init(){
+  var seg = document.getElementById('styleSeg');
+  seg.addEventListener('click', function(e){
+    var b = e.target.closest('button');
+    if (!b) return;
+    Array.prototype.forEach.call(seg.children, function(x){ x.classList.remove('on'); });
+    b.classList.add('on');
+    state.style = b.dataset.style;
+  });
+
+  document.getElementById('genBtn').addEventListener('click', generate);
+  document.getElementById('exportBtn').addEventListener('click', exportTxt);
+  document.getElementById('copyBtn').addEventListener('click', copyAll);
+
+  // 回车即生成
+  ['title','minute','second','point'].forEach(function(id){
+    document.getElementById(id).addEventListener('keydown', function(e){
+      if (e.key === 'Enter' && id !== 'point'){ e.preventDefault(); generate(); }
+    });
+  });
+})();
+</script>
+</body>
+</html>
